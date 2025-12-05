@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>QuimicRun — Jogo das Ligações</title>
+
+<style>
+/* ====== estilos (idênticos ao seu) ====== */
+:root{
+  --bg:#0f1724;
+  --card:#0b1220;
+  --accent:#1e90ff;
+  --accent-2:#ffd166;
+  --ok:#4ade80;
+  --bad:#ff6b6b;
+  --glass: rgba(255,255,255,0.03);
+  --text:#e6eef8;
+  --muted:#a9bbd8;
+  --radius:14px;
+  --safe-pad: env(safe-area-inset-bottom, 12px);
+}
+* { box-sizing:border-box; font-family:Inter,system-ui; }
+html,body{
+  height:100%; margin:0;
+  background:linear-gradient(180deg,#071028 0%,#09122a 60%);
+  color:var(--text);
+}
+.wrap{max-width:920px;margin:18px auto;padding:18px}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+header h1{font-size:20px;margin:0}
+.meta{font-size:13px;color:var(--muted)}
+.card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));border-radius:var(--radius);padding:14px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+.top-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.stats{display:flex;gap:10px;align-items:center;font-size:14px}
+.btn{background:var(--accent);color:#022;padding:8px 12px;border-radius:10px;border:none;font-weight:600;cursor:pointer}
+.btn.secondary{background:var(--accent-2);color:#071022}
+.small{font-size:12px;color:var(--muted)}
+.arena{display:flex;gap:12px;margin-top:14px;align-items:flex-start;flex-wrap:wrap}
+.panel{flex:1;min-width:240px;background:var(--glass);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+.elements{display:flex;gap:10px;flex-wrap:wrap}
+.tile{
+  width:90px;height:90px;border-radius:12px;
+  background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));
+  border:1px solid rgba(255,255,255,0.04);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  user-select:none;touch-action:none;position:relative;
+  box-shadow:0 6px 18px rgba(2,6,23,0.5);
+}
+.symbol{font-size:28px;font-weight:700}
+.atomic{font-size:12px;color:var(--muted)}
+.tile.selected{outline:3px solid rgba(30,144,255,0.18)}
+.target{min-height:120px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px}
+.choices{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.choice{padding:8px 12px;border-radius:8px;background:rgba(255,255,255,0.03);cursor:pointer;border:1px solid rgba(255,255,255,0.03)}
+.choice:hover{transform:translateY(-3px)}
+.results{margin-top:12px;display:flex;gap:12px;flex-wrap:wrap}
+.feedback{padding:10px;border-radius:8px}
+.feedback.ok{background:linear-gradient(90deg,rgba(74,222,128,0.08),rgba(74,222,128,0.03));border:1px solid rgba(74,222,128,0.12)}
+.feedback.bad{background:linear-gradient(90deg,rgba(255,107,107,0.06),rgba(255,107,107,0.02));border:1px solid rgba(255,107,107,0.08)}
+.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);z-index:60}
+.modal.show{display:flex}
+.dialog{background:#071126;padding:18px;border-radius:12px;width:min(520px,94%);box-shadow:0 8px 40px rgba(2,6,23,0.7)}
+@media(max-width:600px){
+  .tile{width:80px;height:80px}
+  .symbol{font-size:24px}
+}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+<header>
+  <div>
+    <h1>QuimicRun — Jogo das Ligações</h1>
+    <div class="meta">Jogo educativo: iônica, covalente e metálica • Versão mobile/web</div>
+  </div>
+  <div class="meta small">Rodada: <span id="roundIndicator">0</span>/10</div>
+</header>
+
+<div class="card">
+  <div class="top-row">
+    <div class="stats">
+      <div>Pontos: <strong id="score">0</strong></div>
+      <div>Tempo: <strong id="timer">00:00</strong></div>
+      <div>Acertos: <strong id="hits">0</strong></div>
+      <div>Erros: <strong id="misses">0</strong></div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="startBtn">Iniciar Partida</button>
+      <button class="btn secondary" id="howBtn">Como funciona</button>
+    </div>
+  </div>
+
+  <div class="arena">
+    <div class="panel">
+      <h2>Elementos disponíveis</h2>
+      <div class="elements" id="elementsPool"></div>
+      <div class="small">Selecione dois elementos para formar o par.</div>
+    </div>
+
+    <div class="panel">
+      <h2>Par atual</h2>
+      <div class="target" id="pairTarget">
+        <div class="small">Selecione dois elementos.</div>
+      </div>
+
+      <div style="text-align:center;margin-top:6px">
+        <div class="choices" id="choicesArea" aria-hidden="true">
+          <div class="choice" data-choice="ionica">Iônica</div>
+          <div class="choice" data-choice="covalente">Covalente</div>
+          <div class="choice" data-choice="metalica">Metálica</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="results">
+    <div class="card small" style="flex:1">
+      <div class="small">Relatório rápido</div>
+      <div id="reportSummary" class="small">Nenhuma partida ainda.</div>
+    </div>
+    <div class="card small" style="width:220px">
+      <button class="btn" id="nextBtn" disabled>Próximo Par</button>
+      <button class="btn secondary" id="downloadBtn" disabled>Gerar relatório</button>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<!-- Modal -->
+<div class="modal" id="modalHow">
+  <div class="dialog">
+    <h3>Como jogar</h3>
+    <ul class="small">
+      <li>Selecione dois elementos.</li>
+      <li>Escolha o tipo de ligação.</li>
+    </ul>
+    <button class="btn" id="closeHow">Fechar</button>
+  </div>
+</div>
+
+<script>
+/* ===== CONFIG & ESTADO ===== */
+const CONFIG = { totalRounds:10, basePoints:10, penalty:5, timeLimitPerRoundSec:45 };
+const ELEMENTS = [
+  {sym:'Na',name:'Sódio',type:'metal'}, {sym:'K',name:'Potássio',type:'metal'},
+  {sym:'Ca',name:'Cálcio',type:'metal'}, {sym:'Mg',name:'Magnésio',type:'metal'},
+  {sym:'Fe',name:'Ferro',type:'metal'}, {sym:'Cu',name:'Cobre',type:'metal'},
+  {sym:'Al',name:'Alumínio',type:'metal'},
+  {sym:'Cl',name:'Cloro',type:'ametal'}, {sym:'O',name:'Oxigênio',type:'ametal'},
+  {sym:'N',name:'Nitrogênio',type:'ametal'}, {sym:'H',name:'Hidrogênio',type:'ametal'},
+  {sym:'S',name:'Enxofre',type:'ametal'}, {sym:'C',name:'Carbono',type:'ametal'},
+  {sym:'P',name:'Fósforo',type:'ametal'},
+];
+
+let state = {
+  score:0, hits:0, misses:0,
+  round:0, currentPair:null,
+  running:false, timerInterval:null,
+  roundSecondsElapsed:0,
+  history:[]
+};
+
+/* ===== DOM ===== */
+const elementsPoolEl = document.getElementById('elementsPool');
+const pairTargetEl = document.getElementById('pairTarget');
+const choicesArea = document.getElementById('choicesArea');
+const scoreEl = document.getElementById('score');
+const hitsEl = document.getElementById('hits');
+const missesEl = document.getElementById('misses');
+const roundIndicator = document.getElementById('roundIndicator');
+const reportSummary = document.getElementById('reportSummary');
+const timerEl = document.getElementById('timer');
+const nextBtn = document.getElementById('nextBtn');
+const startBtn = document.getElementById('startBtn');
+const downloadBtn = document.getElementById('downloadBtn');
+const modalHow = document.getElementById('modalHow');
+const howBtn = document.getElementById('howBtn');
+const closeHow = document.getElementById('closeHow');
+
+/* ===== Funções de interface ===== */
+function fmtTime(sec){
+  return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+}
+function randInt(max){ return Math.floor(Math.random()*max); }
+
+/* ===== Render pool ===== */
+function renderPool(){
+  elementsPoolEl.innerHTML='';
+  ELEMENTS.forEach((el,idx)=>{
+    const tile=document.createElement('div');
+    tile.className='tile';
+    tile.dataset.idx=idx;
+    tile.innerHTML=`<div class="symbol">${el.sym}</div><div class="atomic">${el.name}</div>`;
+    tile.addEventListener('click',()=>onTileSelect(tile));
+    tile.addEventListener('pointerdown',pointerDown);
+    elementsPoolEl.appendChild(tile);
+  });
+}
+
+/* ===== Seleção e pareamento ===== */
+let selectedTile=null;
+
+function onTileSelect(tile){
+  if(!state.running) return;
+
+  if(selectedTile && selectedTile===tile){
+    tile.classList.remove('selected');
+    selectedTile=null;
+    renderPair();
+    return;
+  }
+
+  if(selectedTile){
+    const a = selectedTile, b = tile;
+    selectedTile.classList.remove('selected');
+    selectedTile=null;
+    if(a.dataset.idx === b.dataset.idx){
+      flashFeedback(false,'Você selecionou o mesmo elemento.');
+      return;
+    }
+    setPair(+a.dataset.idx, +b.dataset.idx);
+  } else {
+    selectedTile = tile;
+    tile.classList.add('selected');
+  }
+}
+
+function setPair(idxA, idxB){
+  if(idxA===idxB) idxB=(idxB+1)%ELEMENTS.length;
+
+  state.currentPair = {
+    A:ELEMENTS[idxA],
+    B:ELEMENTS[idxB],
+    idxA, idxB,
+    choice:null, correct:null
+  };
+
+  renderPair();
+  choicesArea.style.display='flex';
+  choicesArea.setAttribute('aria-hidden','false');
+}
+
+function renderPair(){
+  pairTargetEl.innerHTML='';
+  if(!state.currentPair){
+    pairTargetEl.innerHTML=`<div class="small">Selecione dois elementos</div>`;
+    choicesArea.style.display='none';
+    return;
+  }
+  const {A,B}=state.currentPair;
+  const t1=document.createElement('div');
+  t1.className='tile'; t1.style.width='120px'; t1.style.height='120px';
+  t1.innerHTML=`<div class="symbol">${A.sym}</div><div class="atomic">${A.name}</div>`;
+  const t2=document.createElement('div');
+  t2.className='tile'; t2.style.width='120px'; t2.style.height='120px';
+  t2.innerHTML=`<div class="symbol">${B.sym}</div><div class="atomic">${B.name}</div>`;
+  const sep=document.createElement('div');
+  sep.innerHTML='<div class="small">Junte corretamente</div>';
+  pairTargetEl.append(t1,sep,t2);
+}
+
+choicesArea.addEventListener('click',e=>{
+  const choice=e.target.closest('.choice');
+  if(choice && state.currentPair){
+    evaluateChoice(choice.dataset.choice);
+  }
+});
+
+/* ===== Avaliação ===== */
+function relationType(A,B){
+  if(A.type==='metal'&&B.type==='metal') return 'metalica';
+  if(A.type==='metal'&&B.type==='ametal') return 'ionica';
+  if(A.type==='ametal'&&B.type==='metal') return 'ionica';
+  return 'covalente';
+}
+
+function evaluateChoice(tipo){
+  const pair = state.currentPair;
+  const correct = relationType(pair.A,pair.B);
+  pair.choice=tipo;
+  pair.correct=(tipo===correct);
+  pair.time=state.roundSecondsElapsed;
+
+  state.history.push({...pair, round:state.round});
+
+  if(pair.correct){
+    state.score+=CONFIG.basePoints;
+    state.hits++;
+    flashFeedback(true,`Correto! (${correct})`);
+  } else {
+    state.score=Math.max(0,state.score-CONFIG.penalty);
+    state.misses++;
+    flashFeedback(false,`Errado — seria ${correct}`);
+  }
+
+  updateHUD();
+  choicesArea.style.display='none';
+  nextBtn.disabled=false;
+}
+
+/* ===== HUD ===== */
+function updateHUD(){
+  scoreEl.textContent=state.score;
+  hitsEl.textContent=state.hits;
+  missesEl.textContent=state.misses;
+  roundIndicator.textContent=state.round;
+}
+
+function flashFeedback(ok,text){
+  reportSummary.innerHTML=
+    `<div class="feedback ${ok?'ok':'bad'}"><small>${text}</small></div>`;
+}
+
+/* ===== Rodadas ===== */
+function startGame(){
+  state={...state,score:0,hits:0,misses:0,round:0,history:[],running:true};
+  startBtn.textContent='Reiniciar';
+  nextBtn.disabled=true;
+  downloadBtn.disabled=true;
+
+  renderPool();
+  renderPair();
+  updateHUD();
+  nextRound();
+  startTimer();
+}
+
+function nextRound(){
+  if(state.round>=CONFIG.totalRounds){ endGame(); return; }
+
+  state.round++;
+  state.currentPair=null;
+  renderPair();
+  nextBtn.disabled=true;
+
+  const i=randInt(ELEMENTS.length);
+  let j=randInt(ELEMENTS.length);
+  while(j===i) j=randInt(ELEMENTS.length);
+
+  setPair(i,j);
+  state.roundSecondsElapsed=0;
+  updateHUD();
+}
+
+function endGame(){
+  state.running=false;
+  stopTimer();
+  renderPair();
+
+  nextBtn.disabled=true;
+  downloadBtn.disabled=false;
+
+  reportSummary.innerHTML=`<div class="small">
+    Partida finalizada — Pontos: ${state.score}
+  </div>`;
+}
+
+/* ===== Timer ===== */
+function startTimer(){
+  stopTimer();
+  state.timerInterval=setInterval(()=>{
+    state.roundSecondsElapsed++;
+    timerEl.textContent=fmtTime(state.roundSecondsElapsed);
+  },1000);
+}
+
+function stopTimer(){
+  if(state.timerInterval) clearInterval(state.timerInterval);
+}
+
+/* ===== Relatório ===== */
+function generateReport(){
+  return {
+    date:new Date().toISOString(),
+    score:state.score,
+    hits:state.hits,
+    misses:state.misses,
+    roundsPlayed:state.round,
+    history:state.history
+  };
+}
+
+function downloadReport(){
+  const blob=new Blob([JSON.stringify(generateReport(),null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='relatorio_quimicrun.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ===== Drag & Drop (corrigido) ===== */
+let dragState=null;
+
+function pointerDown(evt){
+  const el=evt.currentTarget;
+  el.setPointerCapture(evt.pointerId);
+
+  dragState={
+    el, startX:evt.clientX, startY:evt.clientY
+  };
+
+  function onMove(e){
+    const dx=e.clientX-dragState.startX;
+    const dy=e.clientY-dragState.startY;
+    dragState.el.style.transform=`translate(${dx}px,${dy}px)`;
+  }
+
+  function onUp(e){
+    try{ e.target.releasePointerCapture(e.pointerId); }catch{}
+    document.removeEventListener('pointermove',onMove);
+    document.removeEventListener('pointerup',onUp);
+
+    dragState.el.style.transform='';
+    const rectTile=dragState.el.getBoundingClientRect();
+    const targetRect=pairTargetEl.getBoundingClientRect();
+
+    if(rectsOverlap(rectTile,targetRect)){
+      if(selectedTile && selectedTile!==dragState.el){
+        const a=selectedTile, b=dragState.el;
+        selectedTile.classList.remove('selected');
+        selectedTile=null;
+
+        if(a.dataset.idx === b.dataset.idx){
+          flashFeedback(false,'Mesmo elemento.');
+          return;
+        }
+        setPair(+a.dataset.idx,+b.dataset.idx);
+      } else {
+        dragState.el.click();
+      }
+    }
+  }
+
+  document.addEventListener('pointermove',onMove);
+  document.addEventListener('pointerup',onUp);
+}
+
+function rectsOverlap(a,b){
+  return !(a.right<b.left || a.left>b.right || a.bottom<b.top || a.top>b.bottom);
+}
+
+/* ===== Eventos UI ===== */
+nextBtn.addEventListener('click',()=>nextRound());
+startBtn.addEventListener('click',()=> startGame());
+howBtn.addEventListener('click',()=> modalHow.classList.add('show'));
+closeHow.addEventListener('click',()=> modalHow.classList.remove('show'));
+downloadBtn.addEventListener('click',()=>downloadReport());
+
+/* Inicialização */
+renderPool();
+renderPair();
+updateHUD();
+reportSummary.innerHTML='<div class="small">Clique em Iniciar Partida.</div>';
+
+</script>
+
+</body>
+</html>
